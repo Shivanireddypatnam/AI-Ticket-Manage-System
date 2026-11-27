@@ -1,20 +1,45 @@
+
 import { Routes, Route, Navigate } from 'react-router-dom'
 
 import Login from './pages/Login'
 import AdminDashboard from './pages/AdminDashboard'
 import AgentDashboard from './pages/AgentDashboard'
 import CustomerDashboard from './pages/CustomerDashboard'
+import ProtectedRoute from './components/ProtectedRoute'
 
 function App() {
   return (
     <Routes>
       <Route path="/" element={<Login />} />
 
-      <Route path="/admin" element={<AdminDashboard />} />
-      <Route path="/agent" element={<AgentDashboard />} />
-      <Route path="/customer" element={<CustomerDashboard />} />
+      <Route
+        path="/admin"
+        element={
+          <ProtectedRoute allowedRole="ADMIN">
+            <AdminDashboard />
+          </ProtectedRoute>
+        }
+      />
 
-      <Route path="*" element={<Navigate to="/" />} />
+      <Route
+        path="/agent"
+        element={
+          <ProtectedRoute allowedRole="AGENT">
+            <AgentDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/customer"
+        element={
+          <ProtectedRoute allowedRole="CUSTOMER">
+            <CustomerDashboard />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }
