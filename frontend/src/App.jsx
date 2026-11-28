@@ -6,11 +6,14 @@ import AdminDashboard from './pages/AdminDashboard'
 import AgentDashboard from './pages/AgentDashboard'
 import CustomerDashboard from './pages/CustomerDashboard'
 import ProtectedRoute from './components/ProtectedRoute'
+import GoogleCallback from './pages/GoogleCallback'
+
 
 function App() {
   return (
     <Routes>
       <Route path="/" element={<Login />} />
+      <Route path="/google/callback" element={<GoogleCallback />} />
 
       <Route
         path="/admin"

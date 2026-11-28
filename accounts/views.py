@@ -1,32 +1,32 @@
+
 from rest_framework.generics import CreateAPIView
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from django.core import signing
-from google.auth.exceptions import GoogleAuthError
+from rest_framework_simplejwt.tokens import RefreshToken
 
-from .google_oauth import STATE_SALT
+from django.core import signing
+from django.core.cache import cache
+from django.conf import settings
+from django.contrib.auth import get_user_model
+from django.shortcuts import redirect
+
+from google.auth.exceptions import GoogleAuthError
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
+
+import requests
+import secrets
+
+from .google_oauth import (
+    STATE_SALT,
+    create_oauth_state,
+    build_google_authorization_url,
+)
 
 from .models import UserProfile
 from .permissions import IsAdminRole, IsAgentRole, IsCustomerRole
 from .serializers import CustomerRegistrationSerializer
-
-from django.shortcuts import redirect
-
-
-from .google_oauth import (
-    create_oauth_state,
-    build_google_authorization_url,
-)
-import secrets
-import requests
-
-from django.conf import settings
-from django.contrib.auth import get_user_model
-from google.oauth2 import id_token
-from google.auth.transport import requests as google_requests
-from rest_framework_simplejwt.tokens import RefreshToken
-
 
 
 class CustomerRegistrationView(CreateAPIView):
@@ -40,11 +40,13 @@ class CurrentUserView(APIView):
     def get(self, request):
         profile, _ = UserProfile.objects.get_or_create(
             user=request.user,
-            defaults={"role": "ADMIN" if request.user.is_superuser else "CUSTOMER"},
+            defaults={
+                "role": "ADMIN" if request.user.is_superuser else "CUSTOMER"
+            },
         )
+
         return Response({
             "id": request.user.pk,
-            
             "username": request.user.username,
             "email": request.user.email,
             "role": profile.role,
@@ -55,32 +57,34 @@ class AdminOnlyView(APIView):
     permission_classes = [IsAuthenticated, IsAdminRole]
 
     def get(self, request):
-        return Response({"message": "Admin authorization successful."})
+        return Response({
+            "message": "Admin authorization successful."
+        })
 
 
 class AgentOnlyView(APIView):
     permission_classes = [IsAuthenticated, IsAgentRole]
 
     def get(self, request):
-        return Response({"message": "Support-agent authorization successful."})
+        return Response({
+            "message": "Support-agent authorization successful."
+        })
 
 
 class CustomerOnlyView(APIView):
     permission_classes = [IsAuthenticated, IsCustomerRole]
 
     def get(self, request):
-        return Response({"message": "Customer authorization successful."})
+        return Response({
+            "message": "Customer authorization successful."
+        })
+
 
 class GoogleLoginView(APIView):
-
     permission_classes = [AllowAny]
 
     def get(self, request):
-
         state, nonce = create_oauth_state()
-
-        request.session["google_oauth_state"] = state
-        request.session["google_oauth_nonce"] = nonce
 
         google_url = build_google_authorization_url(
             state,
@@ -91,12 +95,11 @@ class GoogleLoginView(APIView):
 
 
 class GoogleCallbackView(APIView):
-
     permission_classes = [AllowAny]
 
     def get(self, request):
 
-        # 1. Get authorization code and state from Google
+        # 1. Get authorization code and state
         code = request.query_params.get("code")
         state = request.query_params.get("state")
 
@@ -112,22 +115,7 @@ class GoogleCallbackView(APIView):
                 status=400
             )
 
-        # 2. Verify OAuth state
-        saved_state = request.session.get("google_oauth_state")
-        saved_nonce = request.session.get("google_oauth_nonce")
-
-        if not saved_state or not saved_nonce:
-            return Response(
-                {"error": "OAuth session expired. Please try again."},
-                status=400
-            )
-
-        if not secrets.compare_digest(state, saved_state):
-            return Response(
-                {"error": "Invalid OAuth state."},
-                status=400
-            )
-
+        # 2. Verify signed OAuth state
         try:
             state_data = signing.loads(
                 state,
@@ -140,10 +128,9 @@ class GoogleCallbackView(APIView):
                 status=400
             )
 
-        if not secrets.compare_digest(
-            state_data.get("nonce", ""),
-            saved_nonce
-        ):
+        oauth_nonce = state_data.get("nonce")
+
+        if not isinstance(oauth_nonce, str) or not oauth_nonce:
             return Response(
                 {"error": "Invalid OAuth nonce."},
                 status=400
@@ -181,9 +168,12 @@ class GoogleCallbackView(APIView):
                 settings.GOOGLE_CLIENT_ID
             )
 
-            if not secrets.compare_digest(
-                google_user.get("nonce", ""),
-                saved_nonce
+            # 5. Verify Google nonce
+            google_nonce = google_user.get("nonce", "")
+
+            if not isinstance(google_nonce, str) or not secrets.compare_digest(
+                google_nonce,
+                oauth_nonce
             ):
                 return Response(
                     {"error": "Google token nonce verification failed."},
@@ -198,21 +188,47 @@ class GoogleCallbackView(APIView):
                     status=400
                 )
 
-        except (requests.RequestException, GoogleAuthError, ValueError) as error:
-          print("GOOGLE OAUTH DEBUG ERROR:", repr(error))
+        except (
+            requests.RequestException,
+            GoogleAuthError,
+            ValueError
+        ) as error:
 
-          return Response(
-            {"error": "Google authentication failed."},
-            status=400
-      )
+            print(
+                "GOOGLE OAUTH DEBUG ERROR:",
+                repr(error),
+                flush=True
+            )
 
-        # 5. Find or create Django user
+            error_response = getattr(error, "response", None)
+
+            if error_response is not None:
+                try:
+                    details = error_response.json()
+                    print(
+                        "GOOGLE TOKEN ERROR:",
+                        details.get("error"),
+                        details.get("error_description"),
+                        flush=True
+                    )
+                except ValueError:
+                    print(
+                        "GOOGLE TOKEN HTTP STATUS:",
+                        error_response.status_code,
+                        flush=True
+                    )
+
+            return Response(
+                {"error": "Google authentication failed."},
+                status=400
+            )
+
+        # 6. Find or create Django user
         User = get_user_model()
 
         user = User.objects.filter(email__iexact=email).first()
 
         if user is None:
-
             base_username = email.split("@")[0]
             username = base_username
             counter = 1
@@ -226,20 +242,16 @@ class GoogleCallbackView(APIView):
                 email=email
             )
 
-        # 6. Get existing profile without changing its role
+        # 7. Get existing profile without changing its role
         profile, _ = UserProfile.objects.get_or_create(
             user=user,
             defaults={"role": "CUSTOMER"}
         )
 
-        # 7. Generate our existing JWT tokens
+        # 8. Generate JWT tokens
         refresh = RefreshToken.for_user(user)
 
-        # 8. Clear OAuth session data
-        request.session.pop("google_oauth_state", None)
-        request.session.pop("google_oauth_nonce", None)
-
-        return Response({
+        login_data = {
             "message": "Google login successful.",
             "user": {
                 "id": user.id,
@@ -249,4 +261,44 @@ class GoogleCallbackView(APIView):
             },
             "refresh": str(refresh),
             "access": str(refresh.access_token),
-        })
+        }
+
+        # 9. Generate temporary exchange code
+        exchange_code = secrets.token_urlsafe(32)
+
+        cache.set(
+            f"google_login_exchange:{exchange_code}",
+            login_data,
+            timeout=60
+        )
+
+        # 10. Redirect to React
+        return redirect(
+            f"{settings.FRONTEND_URL}/google/callback?code={exchange_code}"
+        )
+
+
+class GoogleTokenExchangeView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        code = request.data.get("code")
+
+        if not isinstance(code, str) or not code:
+            return Response(
+                {"error": "Exchange code is required."},
+                status=400
+            )
+
+        cache_key = f"google_login_exchange:{code}"
+        login_data = cache.get(cache_key)
+
+        if login_data is None:
+            return Response(
+                {"error": "Invalid or expired exchange code."},
+                status=400
+            )
+
+        cache.delete(cache_key)
+
+        return Response(login_data)

@@ -60,6 +60,12 @@ function Login() {
     }
   }
 
+  // Google Login function
+  const handleGoogleLogin = () => {
+    window.location.href = `${api.defaults.baseURL}accounts/google/login/`
+  }
+
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-100">
       <div className="w-full max-w-md bg-white p-8 rounded-xl shadow-lg">
@@ -117,6 +123,22 @@ function Login() {
           </button>
 
         </form>
+
+                <div className="mt-6">
+          <div className="flex items-center gap-3 mb-5">
+            <div className="h-px flex-1 bg-gray-300"></div>
+            <span className="text-sm text-gray-500">OR</span>
+            <div className="h-px flex-1 bg-gray-300"></div>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            className="w-full border border-gray-300 bg-white text-gray-700 py-3 rounded-lg hover:bg-gray-50"
+          >
+            Continue with Google
+          </button>
+        </div>
       </div>
     </div>
   )
