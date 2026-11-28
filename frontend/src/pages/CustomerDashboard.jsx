@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import LogoutButton from '../components/LogoutButton'
 import api from '../services/api'
+import FAQChatbot from '../components/FAQChatbot'
 
 function CustomerDashboard() {
   const [subject, setSubject] = useState('')
@@ -280,7 +281,10 @@ function CustomerDashboard() {
           </div>
         )}
 
-      </div>
+            </div>
+
+      {/* AI FAQ Chatbot */}
+      <FAQChatbot />
 
     </div>
   )
