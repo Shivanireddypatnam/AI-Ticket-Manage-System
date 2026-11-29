@@ -10,7 +10,8 @@ from .views import (
     AdminComplaintListView,
     FAQChatbotView,
     AdminAnalyticsView,
-    AgentSuggestedReplyView
+    AgentSuggestedReplyView,
+    AgentAssignedTicketListView,
 
 )
 
@@ -71,5 +72,10 @@ urlpatterns = [
     'admin/analytics/',
     AdminAnalyticsView.as_view(),
     name='admin-analytics'
+    ),
+    path(
+    'agent/tickets/assigned/',
+    AgentAssignedTicketListView.as_view(),
+    name='agent-assigned-tickets'
     ),
 ]

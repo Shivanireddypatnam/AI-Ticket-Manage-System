@@ -15,7 +15,8 @@ from .serializers import (
     ComplaintSerializer,
     TicketResponseSerializer,
     CustomerTicketSerializer,
-    AdminTicketSerializer
+    AdminTicketSerializer,
+    AgentAssignedTicketSerializer
 )
 from accounts.permissions import IsCustomerRole, IsAgentRole, IsAdminRole
 
@@ -276,3 +277,22 @@ class AdminAnalyticsView(APIView):
             'category_wise_complaints': category_wise_complaints,
             'ticket_status_statistics': ticket_status_statistics
         })
+
+class AgentAssignedTicketListView(generics.ListAPIView):
+
+    serializer_class = AgentAssignedTicketSerializer
+
+    permission_classes = [
+        permissions.IsAuthenticated,
+        IsAgentRole
+    ]
+
+    def get_queryset(self):
+        return Ticket.objects.filter(
+            assigned_agent=self.request.user
+        ).select_related(
+            'complaint',
+            'customer'
+        ).prefetch_related(
+            'responses'
+        ).order_by('-created_at')

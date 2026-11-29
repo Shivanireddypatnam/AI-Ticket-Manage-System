@@ -130,3 +130,33 @@ class FAQSerializer(serializers.ModelSerializer):
             'id',
             'created_at'
         ]
+
+class AgentAssignedTicketSerializer(serializers.ModelSerializer):
+
+    customer_name = serializers.CharField(
+        source='customer.username',
+        read_only=True
+    )
+
+    complaint_details = ComplaintSerializer(
+        source='complaint',
+        read_only=True
+    )
+
+    responses = TicketResponseSerializer(
+        many=True,
+        read_only=True
+    )
+
+    class Meta:
+        model = Ticket
+        fields = [
+            'id',
+            'ticket_number',
+            'complaint',
+            'complaint_details',
+            'customer_name',
+            'status',
+            'created_at',
+            'responses'
+        ]
